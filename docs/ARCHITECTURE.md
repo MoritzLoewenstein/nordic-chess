@@ -401,8 +401,8 @@ function isEngineSearching(): boolean
 ### Development Setup
 
 ```bash
-npm install
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
 Server runs on http://localhost:5173 with:
@@ -414,7 +414,7 @@ Server runs on http://localhost:5173 with:
 ### Production Build
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Output is in dist/ and can be statically hosted.

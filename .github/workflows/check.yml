@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -21,10 +21,15 @@ jobs:
         with:
           node-version-file: "package.json"
 
-      - run: npm ci
+      - name: Install pinned pnpm
+        run: npm install --global "pnpm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
 
-      - run: npm run biome:ci
+      - run: pnpm install --frozen-lockfile
 
-      - run: npm run typecheck
+      - run: pnpm run biome:ci
 
-      - run: npm test
+      - run: pnpm run typecheck
+
+      - run: pnpm test
+
+      - run: pnpm build

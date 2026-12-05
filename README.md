@@ -24,11 +24,14 @@ NordicChess is a chess application that lets you:
 ## Installation (for developers)
 
 ```bash
-npm install
-npm run dev      # Development server
-npm run build    # Production build
-npm test         # Gameplay regression tests (Node 24)
+pnpm install
+pnpm dev        # Development server
+pnpm build      # Production build
+pnpm test       # Gameplay regression tests
 ```
+
+Node and pnpm versions are pinned in `package.json` (`engines` and `devEngines`).
+Run `.agents/setup` in an orb to install the pinned toolchain and locked dependencies.
 
 ## Features
 

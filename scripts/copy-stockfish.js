@@ -1,6 +1,6 @@
 /**
- * Copy Stockfish lite multi-threaded engine files to dist directory
- * Runs after Vite build to ensure dist folder exists
+ * Copy Stockfish lite multi-threaded engine files to Vite's public directory.
+ * Runs after installation and before development/production builds.
  */
 
 import fs from "node:fs";
@@ -10,15 +10,15 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const sourceDir = path.join(__dirname, "../node_modules/stockfish/src");
+const sourceDir = path.join(__dirname, "../node_modules/stockfish/bin");
 const destDir = path.join(__dirname, "../public/stockfish");
 
 fs.rmSync(destDir, { recursive: true, force: true });
 fs.mkdirSync(destDir, { recursive: true });
 
 // Files to copy: lite multi-threaded engine
-// Matches pattern: stockfish-17.1-lite-[hash].js and .wasm (not single-threaded)
-const liteLiteRegex = /^stockfish-17\.1-lite-[a-f0-9]+\.(js|wasm)$/;
+// Exclude the single-threaded variant and copy both the worker and its WASM.
+const liteLiteRegex = /^stockfish-\d+-lite\.(js|wasm)$/;
 
 try {
 	const files = fs.readdirSync(sourceDir);
