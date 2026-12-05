@@ -51,7 +51,7 @@ try {
 	if (stockfishWorker) {
 		fs.writeFileSync(
 			"js/stockfish_worker.js",
-			`export default '${stockfishWorker}';`,
+			`export default ${JSON.stringify(stockfishWorker)};\n`,
 		);
 	}
 } catch (error) {
