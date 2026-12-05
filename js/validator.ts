@@ -37,16 +37,27 @@ export function isValidFen(
 	if (fields[0].split("/").length !== 8)
 		throw new ValidationError("FEN does not have 8 files");
 
-	// sum of each row is 8
+	// Each row must contain eight squares, even if the total also happens to be 64.
 	if (
-		fields[0].replace(/[1-8]/g, (str) => " ".repeat(parseInt(str, 10)))
-			.length !== 71
+		fields[0]
+			.split("/")
+			.some(
+				(rank) =>
+					rank.replace(/[1-8]/g, (str) => " ".repeat(parseInt(str, 10)))
+						.length !== 8,
+			)
 	)
 		throw new ValidationError("FEN has invalid row sum");
 
 	// no consecutive empty numbers
 	if (fields[0].match(/[1-8][1-8]/g))
 		throw new ValidationError("FEN has consecutive 'empty' numbers");
+
+	if (
+		fields[0].match(/K/g)?.length !== 1 ||
+		fields[0].match(/k/g)?.length !== 1
+	)
+		throw new ValidationError("FEN must contain exactly one king per side");
 
 	// early exit if positions can not be validated
 	if (variant === VARIANTS.UNKNOWN) return true;
@@ -57,13 +68,6 @@ export function isValidFen(
 function isValidBoard(variant: number, fields: string[]): boolean {
 	if (variant !== VARIANTS.DEFAULT)
 		throw new ValidationError("Chess Variant not supported");
-
-	//* kings
-	// 1 king of each color
-	const kMatches = fields[0].match(/k/g);
-	const KMatches = fields[0].match(/K/g);
-	if (!kMatches || kMatches.length !== 1 || !KMatches || KMatches.length !== 1)
-		throw new ValidationError("More than 1 king");
 
 	// todo kings need to be 1 apart
 

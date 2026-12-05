@@ -27,11 +27,13 @@ NordicChess is a chess application that lets you:
 npm install
 npm run dev      # Development server
 npm run build    # Production build
+npm test         # Gameplay regression tests (Node 24)
 ```
 
 ## Features
 
-- Full chess game with all pieces and special moves (castling, en passant)
+- Local two-player chess with castling, en passant, and a choice of promotion piece
+- Play ends at checkmate or a draw. Local games automatically draw at stalemate, insufficient material, threefold repetition, or the fifty-move rule. Loading a FEN starts a new repetition history.
 - Import/export positions using FEN notation
 - Hint button: Best move suggestion (1 second analysis)
 - Analyze button: Deep position analysis (Depth: 20)

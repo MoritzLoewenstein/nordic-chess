@@ -4,14 +4,13 @@ import {
 	COLORS,
 	type Color,
 	FILES,
-	FILES_CHAR,
 	PIECES,
 	PIECES_CHAR,
 	RANKS,
 	SQUARES,
 	VARIANTS,
 } from "./constants.ts";
-import { FileRank2Square, Square2FileRank, Str2Piece } from "./funcs.ts";
+import { FileRank2Square, Square2SquareStr, Str2Piece } from "./funcs.ts";
 import { isValidFen } from "./validator.ts";
 
 interface FenImportResult {
@@ -28,8 +27,9 @@ interface FenImportResult {
 
 // https://en.wikipedia.org/wiki/Forsyth%E2%80%93Edwards_Notation
 export function importFen(fen: string): FenImportResult | string {
+	fen = fen.trim();
 	try {
-		isValidFen(fen.trim(), VARIANTS.UNKNOWN);
+		isValidFen(fen, VARIANTS.UNKNOWN);
 	} catch (err) {
 		return (err as Error).message;
 	}
@@ -58,7 +58,7 @@ export function exportFen(
 		Board2Fen(board),
 		color === COLORS.WHITE ? "w" : "b",
 		Castling2Fen(castlingAvailability),
-		enPassant,
+		EnPassant2Fen(enPassant),
 		halfMoveClock,
 		fullMoveNumber,
 	].join(" ");
@@ -73,9 +73,7 @@ function Fen2EnPassant(enPassant: string): number {
 }
 
 export function EnPassant2Fen(enPassant: number): string {
-	if (enPassant === 0) return "-";
-	const arr = Square2FileRank(enPassant);
-	return `${FILES_CHAR[arr[0]]}${arr[1]}`;
+	return enPassant === 0 ? "-" : Square2SquareStr(enPassant);
 }
 
 function Fen2Castling(castling: string): number {

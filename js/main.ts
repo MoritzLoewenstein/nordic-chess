@@ -1,21 +1,26 @@
-import { ChessPosition } from "./chessgame.ts";
-import { FILES_CHAR, PIECES, PieceColor, RANKS_CHAR } from "./constants.ts";
+import { ChessPosition, type Move, type Promotion } from "./chessgame.ts";
+import {
+	COLORS,
+	FILES_CHAR,
+	PIECES,
+	PieceColor,
+	RANKS_CHAR,
+} from "./constants.ts";
 import type { ChessEngine } from "./engine.ts";
 import { closeEngine, getEngine, isEngineReady } from "./engineManager.ts";
 import {
 	FileRank2Square,
-	oppositeColor,
-	Square2FileRank,
 	Square2SquareStr,
 	SquareStr2Square,
 } from "./funcs.ts";
 
-type Move = [number, number];
-
 let chess: ChessPosition;
 let engine: ChessEngine | null = null;
 let playerMoves: Move[] = [];
-const playerMovesEventListeners: ((e: Event) => void)[] = [];
+const promotionDialog = document.getElementById(
+	"promotion",
+) as HTMLDialogElement;
+let pendingPromotion: Move | null = null;
 
 window.addEventListener("load", async () => {
 	// Initialize engine
@@ -39,8 +44,9 @@ window.addEventListener("load", async () => {
 	const infoExpand = document.getElementById("info-expand") as HTMLElement;
 	infoExpand.addEventListener("click", () => {
 		const info = document.getElementById("info") as HTMLElement;
-		info.classList.toggle("expanded");
-		infoExpand.classList.toggle("expanded");
+		const expanded = info.classList.toggle("expanded");
+		infoExpand.classList.toggle("expanded", expanded);
+		infoExpand.setAttribute("aria-expanded", String(expanded));
 	});
 
 	// Add engine hint button if available
@@ -55,7 +61,18 @@ window.addEventListener("load", async () => {
 		analyzeBtn.addEventListener("click", () => analyzePosition());
 	}
 
-	cleanActiveSquareEventListeners();
+	document.getElementById("board").addEventListener("click", onSquareClick);
+	promotionDialog.addEventListener("submit", (event: SubmitEvent) => {
+		event.preventDefault();
+		const choice = (event.submitter as HTMLButtonElement).value as Promotion;
+		const move = pendingPromotion;
+		pendingPromotion = null;
+		promotionDialog.close();
+		if (move) playMove(move, choice);
+	});
+	promotionDialog.addEventListener("cancel", () => {
+		pendingPromotion = null;
+	});
 });
 
 // Cleanup on page unload
@@ -68,16 +85,25 @@ function loadFen(loadDefault: boolean = false): void {
 	const fenInput = document.getElementById("fen") as HTMLInputElement;
 	const fen = loadDefault ? "" : fenInput.value;
 	const errorDiv = document.getElementById("error") as HTMLElement;
-	errorDiv.innerText = "";
-	chess = new ChessPosition(fen, engine || undefined);
-	if (typeof chess.error === "string") {
-		errorDiv.innerText = chess.error;
+	errorDiv.textContent = "";
+	const position = new ChessPosition(fen, engine || undefined);
+	if (typeof position.error === "string") {
+		errorDiv.textContent = position.error;
 		return;
 	}
-	removeAllPieces();
-	removeSpecialSquareClasses();
-	updateTurnIndicator();
+	chess = position;
+	pendingPromotion = null;
+	promotionDialog.close();
 	fenInput.value = "";
+	renderPosition();
+}
+
+function renderPosition(): void {
+	clearSelection();
+	updateTurnIndicator();
+	for (const el of document.querySelectorAll(".hint-from, .hint-to")) {
+		el.classList.remove("hint-from", "hint-to");
+	}
 	const piecesStr = [
 		"",
 		"wP",
@@ -96,59 +122,13 @@ function loadFen(loadDefault: boolean = false): void {
 	for (let rank = 0; rank < 8; rank++) {
 		for (let file = 0; file < 8; file++) {
 			const pieceNum = chess.board[FileRank2Square(file, rank)];
-			if (pieceNum !== 0)
-				setPiece(`${FILES_CHAR[file]}${RANKS_CHAR[rank]}`, piecesStr[pieceNum]);
-		}
-	}
-	cleanActiveSquareEventListeners();
-}
-
-function setPiece(square: string, piece: string): void {
-	const el = document.getElementById(square) as HTMLElement;
-	el.style.backgroundImage = `url(images/${piece}.svg)`;
-}
-
-function movePiece(squareSrc: string, squareDst: string): void {
-	const srcEl = document.getElementById(squareSrc) as HTMLElement;
-	const dstEl = document.getElementById(squareDst) as HTMLElement;
-	const img = srcEl.style.backgroundImage;
-	dstEl.style.backgroundImage = img;
-	srcEl.style.backgroundImage = "none";
-}
-
-/**
- * Handle castling: move rook in addition to king
- */
-function handleCastling(move: [number, number], color: number): void {
-	const srcFile = Square2FileRank(move[0])[0];
-	const dstFile = Square2FileRank(move[1])[0];
-
-	// Check if this is a castling move (king moving 2 files)
-	if (Math.abs(dstFile - srcFile) !== 2) return;
-
-	let rookSrcSquare: string;
-	let rookDstSquare: string;
-
-	if (dstFile > srcFile) {
-		// Kingside castling: rook from h-file to f-file
-		rookSrcSquare = color === 0 ? "h1" : "h8";
-		rookDstSquare = color === 0 ? "f1" : "f8";
-	} else {
-		// Queenside castling: rook from a-file to d-file
-		rookSrcSquare = color === 0 ? "a1" : "a8";
-		rookDstSquare = color === 0 ? "d1" : "d8";
-	}
-
-	movePiece(rookSrcSquare, rookDstSquare);
-}
-
-function removeAllPieces(): void {
-	for (let rank = 0; rank < 8; rank++) {
-		for (let file = 0; file < 8; file++) {
 			const el = document.getElementById(
 				`${FILES_CHAR[file]}${RANKS_CHAR[rank]}`,
-			) as HTMLElement;
-			el.style.backgroundImage = "none";
+			);
+			el.style.backgroundImage =
+				pieceNum === PIECES.EMPTY
+					? "none"
+					: `url(images/${piecesStr[pieceNum]}.svg)`;
 		}
 	}
 }
@@ -181,89 +161,43 @@ function _getRandomInt(max: number): number {
 	return Math.floor(Math.random() * Math.floor(max));
 }
 
-function playMove(index: number): void {
-	removeSpecialSquareClasses();
-	removeAllMoveEventListeners();
-	const move = playerMoves[index];
-	const colorBeforeMove = chess.color;
-	chess.move(move);
-	const el = document.getElementById(Square2SquareStr(move[1])) as HTMLElement;
-	el.addEventListener("click", setSquareActive);
-	movePiece(Square2SquareStr(move[0]), Square2SquareStr(move[1]));
-	// Handle castling rook movement
-	handleCastling(move, colorBeforeMove);
-	updateTurnIndicator();
-	cleanActiveSquareEventListeners();
+function playMove(move: Move, promotion?: Promotion): void {
+	chess.move(move, promotion);
+	renderPosition();
 }
 
-// move => [src, dest, type, index, special1, special2 ]
-function setSquareActive(e: Event): void {
-	removeSpecialSquareClasses();
-	removeAllMoveEventListeners();
-
+function onSquareClick(e: Event): void {
 	const target = e.target as HTMLElement;
+	if (!target.classList.contains("square") || chess.isGameOver()) return;
 	const square = SquareStr2Square(target.id);
 	const piece = chess.board[square];
-	if (piece === PIECES.EMPTY) throw Error("Square is empty");
-	if (PieceColor[piece] !== chess.color)
-		throw Error("Piece of incorrect color");
-
-	// all possible squares
-	playerMoves = chess.getPossibleSquares(square);
-	playerMoves.forEach((move, index) => {
-		const dstEl = document.getElementById(
-			Square2SquareStr(move[1]),
-		) as HTMLElement;
-		dstEl.removeEventListener("click", setSquareActive);
-		playerMovesEventListeners[index] = () => playMove(index);
-		const sq = Square2SquareStr(move[1]);
-		console.log(sq);
-		dstEl.addEventListener("click", playerMovesEventListeners[index]);
-	});
-	// active
-	target.classList.add("active");
-	// free
-	playerMoves
-		.map((move) => move[1])
-		.filter((sq) => chess.board[sq] === PIECES.EMPTY)
-		.map(Square2SquareStr)
-		.forEach((sq) => {
-			const el = document.getElementById(sq) as HTMLElement;
-			el.classList.add("possible");
-		});
-	// capturable
-	playerMoves
-		.map((move) => move[1])
-		.filter(
-			(sq) => PieceColor[chess.board[sq]] === oppositeColor(PieceColor[piece]),
-		)
-		.map(Square2SquareStr)
-		.forEach((sq) => {
-			const el = document.getElementById(sq) as HTMLElement;
-			el.classList.add("capturable");
-		});
-}
-
-function removeAllMoveEventListeners(): void {
-	playerMoves.forEach((move, index) => {
-		const el = document.getElementById(
-			Square2SquareStr(move[1]),
-		) as HTMLElement;
-		el.removeEventListener("click", playerMovesEventListeners[index]);
-	});
-}
-
-// can be further optimized to only add event listeners to the current color
-function cleanActiveSquareEventListeners(): void {
-	document.querySelectorAll(".square").forEach((square) => {
-		const el = square as HTMLElement;
-		if (el.style.backgroundImage !== "none") {
-			el.addEventListener("click", setSquareActive);
+	const move = playerMoves.find(([, to]) => to === square);
+	if (move) {
+		if (chess.isPromotion(move)) {
+			pendingPromotion = move;
+			promotionDialog.showModal();
+		} else {
+			playMove(move);
 		}
+		return;
+	}
+	clearSelection();
+	if (PieceColor[piece] !== chess.color) return;
+	playerMoves = chess.getPossibleSquares(square);
+	target.classList.add("active");
+	playerMoves.forEach(([from, to]) => {
+		const el = document.getElementById(Square2SquareStr(to));
+		const capture =
+			chess.board[to] !== PIECES.EMPTY ||
+			(to === chess.enPassantSquare &&
+				(piece === PIECES.whitePawn || piece === PIECES.blackPawn) &&
+				Math.abs(to - from) !== 10);
+		el.classList.add(capture ? "capturable" : "possible");
 	});
 }
 
-function removeSpecialSquareClasses(): void {
+function clearSelection(): void {
+	playerMoves = [];
 	document.querySelectorAll(".square").forEach((el) => {
 		el.classList.remove("active", "possible", "capturable");
 	});
@@ -284,19 +218,18 @@ function updateEngineStatus(status: string): void {
  */
 function updateTurnIndicator(): void {
 	const indicator = document.getElementById("turn-indicator");
-	if (indicator) {
-		if (chess.color === 0) {
-			// White to move
-			indicator.textContent = "White to move";
-			indicator.classList.remove("black-turn");
-			indicator.classList.add("white-turn");
-		} else {
-			// Black to move
-			indicator.textContent = "Black to move";
-			indicator.classList.remove("white-turn");
-			indicator.classList.add("black-turn");
-		}
+	const result = chess.result();
+	const white = chess.color === COLORS.WHITE;
+	indicator.classList.toggle("white-turn", !result && white);
+	indicator.classList.toggle("black-turn", !result && !white);
+	if (result?.kind === "checkmate") {
+		indicator.textContent = `Checkmate — ${result.winner === COLORS.WHITE ? "White" : "Black"} wins`;
+	} else if (result?.kind === "draw") {
+		indicator.textContent = `Draw — ${result.reason}`;
+	} else {
+		indicator.textContent = `${white ? "White" : "Black"} to move${chess.isInCheck() ? " — check" : ""}`;
 	}
+	(document.getElementById("hint") as HTMLButtonElement).disabled = !!result;
 }
 
 /**
@@ -308,13 +241,16 @@ async function getHint(): Promise<void> {
 		return;
 	}
 
+	const board = chess.board;
 	updateEngineStatus("Analyzing...");
 
 	try {
 		const move = await chess.getEngineBestMove(15, 1000); // 1 second
-		if (move) {
+		if (move && chess.board === board) {
 			showMoveHint(move);
 			updateEngineStatus("Hint ready");
+		} else {
+			updateEngineStatus("Ready");
 		}
 	} catch (error) {
 		console.error("Hint error:", error);

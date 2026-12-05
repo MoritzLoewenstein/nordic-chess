@@ -17,15 +17,24 @@
       <button type="button" id="set-fen">Set Position</button>
       <button type="button" id="flip-board">Flip Board</button>
       <button type="button" id="new-game">New Game</button>
-      <button type="button" id="info-expand">Info</button>
+      <button type="button" id="info-expand" aria-controls="info" aria-expanded="false">Info</button>
       <button type="button" id="hint">Hint</button>
       <button type="button" id="analyze">Analyze</button>
     </div>
     <div id="engine-info">
       <span id="engine-status">Initializing...</span>
-      <span id="turn-indicator" class="white-turn">White to move</span>
+      <span id="turn-indicator" class="white-turn" role="status">White to move</span>
     </div>
     <div id="error"></div>
+    <dialog id="promotion" aria-labelledby="promotion-title">
+      <form method="dialog">
+        <p id="promotion-title">Promote pawn to</p>
+        <button type="submit" value="q" autofocus>Queen</button>
+        <button type="submit" value="r">Rook</button>
+        <button type="submit" value="b">Bishop</button>
+        <button type="submit" value="n">Knight</button>
+      </form>
+    </dialog>
     <div id="info">
       <p>1. Your active piece</p>
       <div

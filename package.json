@@ -9,6 +9,7 @@
 		"dev": "vite",
 		"build": "vite build",
 		"preview": "vite preview",
+		"test": "node --test",
 		"postinstall": "node scripts/copy-stockfish.js",
 		"typecheck": "tsc --noEmit",
 		"biome:check": "biome check .",

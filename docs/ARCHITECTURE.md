@@ -64,25 +64,25 @@ The main class representing a chess position.
 
 ```typescript
 class ChessPosition {
-  board: Piece[][]; // 8x8 board
-  color: "w" | "b"; // Active color
-  castlingAvailability: string; // Castling rights
-  enPassantSquare: string | null; // En passant target
-  halfMoveClock: number; // 50-move rule
-  fullMoveNumber: number; // Move number
+	board: Piece[][]; // 8x8 board
+	color: "w" | "b"; // Active color
+	castlingAvailability: string; // Castling rights
+	enPassantSquare: string | null; // En passant target
+	halfMoveClock: number; // 50-move rule
+	fullMoveNumber: number; // Move number
 
-  private engine: ChessEngine | null; // Engine reference
+	private engine: ChessEngine | null; // Engine reference
 
-  // Methods
-  toFen(): string;
-  move(move: [number, number]): void;
-  getPossibleSquares(sq: number): [number, number][];
+	// Methods
+	toFen(): string;
+	move(move: [number, number]): void;
+	getPossibleSquares(sq: number): [number, number][];
 
-  // Engine methods
-  setEngine(engine: ChessEngine): void;
-  getEngineBestMove(depth?: number, timeMs?: number): Promise<string>;
-  getEngineEvaluation(depth?: number): Promise<number>;
-  getEngineAnalysis(depth?: number): Promise<EngineInfo[]>;
+	// Engine methods
+	setEngine(engine: ChessEngine): void;
+	getEngineBestMove(depth?: number, timeMs?: number): Promise<string>;
+	getEngineEvaluation(depth?: number): Promise<number>;
+	getEngineAnalysis(depth?: number): Promise<EngineInfo[]>;
 }
 ```
 
@@ -100,25 +100,25 @@ Abstraction layer for Stockfish engine communication.
 
 ```typescript
 class ChessEngine {
-  private worker: Worker | null;
-  private responseHandlers: Map<string, Function>;
-  private ready: boolean;
+	private worker: Worker | null;
+	private responseHandlers: Map<string, Function>;
+	private ready: boolean;
 
-  // Initialization
-  initialize(workerPath?: string): Promise<void>;
+	// Initialization
+	initialize(workerPath?: string): Promise<void>;
 
-  // Analysis
-  getBestMove(fen: string, depth?: number, timeMs?: number): Promise<string>;
-  evaluatePosition(fen: string, depth?: number): Promise<number>;
-  evaluatePositionDetailed(fen: string, depth?: number): Promise<EngineInfo[]>;
+	// Analysis
+	getBestMove(fen: string, depth?: number, timeMs?: number): Promise<string>;
+	evaluatePosition(fen: string, depth?: number): Promise<number>;
+	evaluatePositionDetailed(fen: string, depth?: number): Promise<EngineInfo[]>;
 
-  // Configuration
-  setThreads(count: number): void;
-  setHashSize(sizeInMb: number): void;
-  clearHash(): void;
+	// Configuration
+	setThreads(count: number): void;
+	setHashSize(sizeInMb: number): void;
+	clearHash(): void;
 
-  // Lifecycle
-  terminate(): void;
+	// Lifecycle
+	terminate(): void;
 }
 ```
 
@@ -203,14 +203,14 @@ info depth 18 score cp 50 pv e2e4 c7c5  → Analysis info
 
 ```typescript
 interface EngineInfo {
-  depth: number; // Search depth
-  seldepth?: number; // Selective depth
-  time: number; // Time in milliseconds
-  nodes: number; // Nodes searched
-  nps?: number; // Nodes per second
-  score: number; // Position score (centipawns)
-  scoreMate?: number; // Mate in N moves (if applicable)
-  pv: string[]; // Principal variation (best line)
+	depth: number; // Search depth
+	seldepth?: number; // Selective depth
+	time: number; // Time in milliseconds
+	nodes: number; // Nodes searched
+	nps?: number; // Nodes per second
+	score: number; // Position score (centipawns)
+	scoreMate?: number; // Mate in N moves (if applicable)
+	pv: string[]; // Principal variation (best line)
 }
 ```
 
@@ -435,14 +435,12 @@ Cross-Origin-Embedder-Policy: require-corp
 ### Completed Features
 
 1. **Castling (kingside & queenside)**
-
    - Full legal move generation with validation
    - Checks: king not in check, doesn't pass through check, doesn't end in check
    - Rook movement handled automatically
    - Castling rights update on king/rook movement
 
 2. **En Passant**
-
    - Full legal move generation
    - Automatic opponent pawn capture
    - Correct halfMoveClock handling
@@ -456,12 +454,10 @@ Cross-Origin-Embedder-Policy: require-corp
 ### Engine Limitations
 
 1. **No opening book** (yet)
-
    - Could be added as future enhancement
    - Stockfish includes basic opening knowledge
 
 2. **No endgame tablebases**
-
    - Would require additional ~1 GB download
    - Lite engine handles most endgames well
 
@@ -472,13 +468,11 @@ Cross-Origin-Embedder-Policy: require-corp
 ### Implementation Limitations
 
 1. **CORS requirements**
-
    - Multi-threading requires specific headers
    - Single-threaded fallback not implemented
    - Production deployment must configure headers
 
 2. **Memory on constrained devices**
-
    - Hash size (128 MB default) may be too large
    - Mobile phones may have <512 MB available
    - Solution: `engine.setHashSize(32)` or less

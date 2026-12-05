@@ -20,7 +20,12 @@ import {
 	SQUARES,
 } from "./constants.ts";
 import type { ChessEngine } from "./engine.ts";
-import { FileRank2Square, oppositeColor, Square2FileRank } from "./funcs.ts";
+import {
+	FileRank2Square,
+	oppositeColor,
+	Square2FileRank,
+	Str2Piece,
+} from "./funcs.ts";
 import { Castling2Fen, EnPassant2Fen, exportFen, importFen } from "./parser.ts";
 
 interface _FenImportResult {
@@ -32,7 +37,23 @@ interface _FenImportResult {
 	fullMoveNumber: number;
 }
 
-type Move = [number, number];
+export type Move = [number, number];
+export type Promotion = "q" | "r" | "b" | "n";
+type DrawReason =
+	| "stalemate"
+	| "insufficient material"
+	| "fifty-move rule"
+	| "threefold repetition";
+type GameResult =
+	| { kind: "checkmate"; winner: Color }
+	| { kind: "draw"; reason: DrawReason };
+
+const rookHomes = [
+	[SQUARES.A1, PIECES.whiteRook, CASTLEBITS.WQCA],
+	[SQUARES.H1, PIECES.whiteRook, CASTLEBITS.WKCA],
+	[SQUARES.A8, PIECES.blackRook, CASTLEBITS.BQCA],
+	[SQUARES.H8, PIECES.blackRook, CASTLEBITS.BKCA],
+] as const;
 
 class ChessPosition {
 	error: string | boolean;
@@ -46,6 +67,7 @@ class ChessPosition {
 	piecesCount: number[];
 	pieceList: (number | undefined)[];
 	private engine: ChessEngine | null = null;
+	private repetitions = new Map<string, number>();
 
 	constructor(fen?: string, engine?: ChessEngine) {
 		if (!fen) fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -76,6 +98,7 @@ class ChessPosition {
 			this.piecesCount = new Array(13).fill(0);
 			// list of each piece
 			this.pieceList = new Array(14 * 10);
+			this.recordPosition();
 		}
 
 		this.engine = engine || null;
@@ -134,52 +157,58 @@ class ChessPosition {
 		return this.engine.evaluatePositionDetailed(this.toFen(), depth);
 	}
 
-	move(move: Move): void {
-		// empty src
-		if (this.board[move[0]] === PIECES.EMPTY)
-			throw Error(`No piece on Square ${move[0]}`);
+	isPromotion([from, to]: Move): boolean {
+		const piece = this.board[from];
+		return (
+			PiecePawn[piece] &&
+			Square2FileRank(to)[1] ===
+				(PieceColor[piece] === COLORS.WHITE ? RANKS._8 : RANKS._1)
+		);
+	}
 
-		const piece = this.board[move[0]];
-		const destination = this.board[move[1]];
+	private boardAfter(move: Move, promotion: Promotion = "q"): number[] {
+		const [from, to] = move;
+		const board = this.board.slice();
+		const piece = board[from];
+		const color = PieceColor[piece];
 		const moveType = this.getMoveType(move);
-
-		// Handle en passant capture
 		if (moveType === MOVES.EnPassant) {
-			const capturedPawnSq =
-				this.color === COLORS.WHITE
-					? move[1] - 10 // captured pawn is one rank below
-					: move[1] + 10; // captured pawn is one rank above
-			this.board[capturedPawnSq] = PIECES.EMPTY;
+			board[to + (color === COLORS.WHITE ? -10 : 10)] = PIECES.EMPTY;
+		} else if (
+			moveType === MOVES.KingSideCastling ||
+			moveType === MOVES.QueenSideCastling
+		) {
+			const kingSide = moveType === MOVES.KingSideCastling;
+			const rookFrom = from + (kingSide ? 3 : -4);
+			const rookTo = from + (kingSide ? 1 : -1);
+			board[rookTo] = board[rookFrom];
+			board[rookFrom] = PIECES.EMPTY;
 		}
+		board[from] = PIECES.EMPTY;
+		board[to] = this.isPromotion(move)
+			? Str2Piece(color === COLORS.WHITE ? promotion.toUpperCase() : promotion)
+			: piece;
+		return board;
+	}
 
-		// Handle castling - move rook
-		if (moveType === MOVES.KingSideCastling) {
-			const rookSrc =
-				this.color === COLORS.WHITE
-					? FileRank2Square(FILES.H_, RANKS._1) // h1
-					: FileRank2Square(FILES.H_, RANKS._8); // h8
-			const rookDst =
-				this.color === COLORS.WHITE
-					? FileRank2Square(FILES.F_, RANKS._1) // f1
-					: FileRank2Square(FILES.F_, RANKS._8); // f8
-			this.board[rookDst] = this.board[rookSrc];
-			this.board[rookSrc] = PIECES.EMPTY;
-		} else if (moveType === MOVES.QueenSideCastling) {
-			const rookSrc =
-				this.color === COLORS.WHITE
-					? FileRank2Square(FILES.A_, RANKS._1) // a1
-					: FileRank2Square(FILES.A_, RANKS._8); // a8
-			const rookDst =
-				this.color === COLORS.WHITE
-					? FileRank2Square(FILES.D_, RANKS._1) // d1
-					: FileRank2Square(FILES.D_, RANKS._8); // d8
-			this.board[rookDst] = this.board[rookSrc];
-			this.board[rookSrc] = PIECES.EMPTY;
+	move(move: Move, promotion?: Promotion): void {
+		const [from, to] = move;
+		if (
+			this.isGameOver() ||
+			!this.getPossibleSquares(from).some(([, dest]) => dest === to)
+		) {
+			throw Error("Illegal move");
 		}
-
-		// Move the piece
-		this.board[move[0]] = PIECES.EMPTY;
-		this.board[move[1]] = piece;
+		if (
+			this.isPromotion(move)
+				? !promotion || !["q", "r", "b", "n"].includes(promotion)
+				: promotion !== undefined
+		) {
+			throw Error("Invalid promotion choice");
+		}
+		const piece = this.board[from];
+		const destination = this.board[to];
+		this.board = this.boardAfter(move, promotion);
 
 		// Update castling availability
 		if (PieceKing[piece]) {
@@ -191,51 +220,21 @@ class ChessPosition {
 				this.castlingAvailability &= ~CASTLEBITS.BKCA;
 				this.castlingAvailability &= ~CASTLEBITS.BQCA;
 			}
-		} else if (PieceRookQueen[piece] && !PieceBishopQueen[piece]) {
-			// Rook moved - lose castling right on that side
-			const srcFile = Square2FileRank(move[0])[0];
-			if (this.color === COLORS.WHITE) {
-				if (srcFile === FILES.H_) this.castlingAvailability &= ~CASTLEBITS.WKCA;
-				else if (srcFile === FILES.A_)
-					this.castlingAvailability &= ~CASTLEBITS.WQCA;
-			} else {
-				if (srcFile === FILES.H_) this.castlingAvailability &= ~CASTLEBITS.BKCA;
-				else if (srcFile === FILES.A_)
-					this.castlingAvailability &= ~CASTLEBITS.BQCA;
-			}
 		}
 
-		// Opponent's castling rights lost if rook captured
-		if (destination !== PIECES.EMPTY && PieceRookQueen[destination]) {
-			const capturedFile = Square2FileRank(move[1])[0];
-			const capturedColor = PieceColor[destination];
-			if (capturedColor === COLORS.WHITE) {
-				if (capturedFile === FILES.H_)
-					this.castlingAvailability &= ~CASTLEBITS.WKCA;
-				else if (capturedFile === FILES.A_)
-					this.castlingAvailability &= ~CASTLEBITS.WQCA;
-			} else {
-				if (capturedFile === FILES.H_)
-					this.castlingAvailability &= ~CASTLEBITS.BKCA;
-				else if (capturedFile === FILES.A_)
-					this.castlingAvailability &= ~CASTLEBITS.BQCA;
+		// Only a rook moved from or captured on its home square changes these rights.
+		for (const [square, rook, right] of rookHomes) {
+			if (
+				(from === square && piece === rook) ||
+				(to === square && destination === rook)
+			) {
+				this.castlingAvailability &= ~right;
 			}
 		}
 
 		// Update en passant square
-		let newEnPassantSq = 0;
-		if (PiecePawn[piece]) {
-			const srcRank = Square2FileRank(move[0])[1];
-			const dstRank = Square2FileRank(move[1])[1];
-			const dstFile = Square2FileRank(move[1])[0];
-			// Check if pawn moved 2 squares
-			if (Math.abs(dstRank - srcRank) === 2) {
-				// En passant square is between source and destination
-				const epRank = (srcRank + dstRank) / 2;
-				newEnPassantSq = FileRank2Square(dstFile, epRank);
-			}
-		}
-		this.enPassantSquare = newEnPassantSq;
+		this.enPassantSquare =
+			PiecePawn[piece] && Math.abs(to - from) === 20 ? (from + to) / 2 : 0;
 
 		// Reset halfMoveClock on pawn move or capture
 		if (PiecePawn[piece] || destination !== PIECES.EMPTY) {
@@ -251,6 +250,7 @@ class ChessPosition {
 
 		// switch side to play
 		this.color = oppositeColor(this.color);
+		this.recordPosition();
 	}
 
 	/**
@@ -288,41 +288,99 @@ class ChessPosition {
 	}
 
 	isGameOver(): boolean {
-		return this.isCheckmate() || this.isRemis();
+		return this.result() !== null;
 	}
 
-	isCheckmate(color?: Color): boolean {
-		if (color === undefined) color = this.color;
-		if (color === COLORS.BOTH) throw Error("Color must be black or white");
-		// todo get king square of color
-		const kingSquare = 0;
-		if (!this.isSquareAttacked(kingSquare, oppositeColor(color))) {
-			return false;
-		}
-		// todo get all possible moves for every piece of color
-		// todo implement special moves (e.p., castling, promotion)
-		// one move is array of length 2 with srcSquare & destSquare
-		const allMoves: Move[] = [];
-		return !allMoves.some((move) => {
-			// make move
-			const sq = this.board[move[1]];
-			this.board[move[1]] = this.board[move[0]];
-			this.board[move[0]] = PIECES.EMPTY;
-			// is king still attacked?
-			const kingAttacked = this.isSquareAttacked(
-				kingSquare,
-				oppositeColor(color),
-			);
-			// undo move
-			this.board[move[0]] = this.board[move[1]];
-			this.board[move[1]] = sq;
-			return !kingAttacked;
-		});
+	isCheckmate(color: Color = this.color): boolean {
+		return this.isInCheck(color) && !this.hasLegalMoves(color);
 	}
 
 	isRemis(): boolean {
-		// check remis
-		return false;
+		return this.result()?.kind === "draw";
+	}
+
+	result(): GameResult | null {
+		if (this.error) return null;
+		if (!this.hasLegalMoves(this.color)) {
+			return this.isInCheck()
+				? { kind: "checkmate", winner: oppositeColor(this.color) }
+				: { kind: "draw", reason: "stalemate" };
+		}
+		if (this.hasInsufficientMaterial())
+			return { kind: "draw", reason: "insufficient material" };
+		// In local play, award claimable draws automatically rather than requiring a claim.
+		if (this.halfMoveClock >= 100)
+			return { kind: "draw", reason: "fifty-move rule" };
+		if ((this.repetitions.get(this.positionKey()) ?? 0) >= 3) {
+			return { kind: "draw", reason: "threefold repetition" };
+		}
+		return null;
+	}
+
+	private hasInsufficientMaterial(): boolean {
+		const minorSquares: number[] = [];
+		for (const [square, piece] of this.board.entries()) {
+			if (
+				piece === SQUARES.OFFBOARD ||
+				piece === PIECES.EMPTY ||
+				PieceKing[piece]
+			)
+				continue;
+			if (PiecePawn[piece] || PieceRookQueen[piece]) return false;
+			minorSquares.push(square);
+		}
+		// With multiple minor pieces only bishops on a single square color are dead.
+		const squareColor = (square: number) => {
+			const [file, rank] = Square2FileRank(square);
+			return (file + rank) % 2;
+		};
+		return (
+			minorSquares.length <= 1 ||
+			minorSquares.every(
+				(square) =>
+					PieceBishopQueen[this.board[square]] &&
+					squareColor(square) === squareColor(minorSquares[0]),
+			)
+		);
+	}
+
+	private hasLegalMoves(color: Color): boolean {
+		return this.board.some(
+			(piece, square) =>
+				PieceColor[piece] === color &&
+				this.legalMovesFrom(square, color).length > 0,
+		);
+	}
+
+	private positionKey(): string {
+		const [board, color, castling, enPassant] = this.toFen().split(" ");
+		// An en passant target distinguishes positions only when it can legally be captured.
+		const target = this.enPassantSquare;
+		const pawn =
+			this.color === COLORS.WHITE ? PIECES.whitePawn : PIECES.blackPawn;
+		const capturedPawnSquare =
+			target + (this.color === COLORS.WHITE ? -10 : 10);
+		const hasEnPassant =
+			target !== 0 &&
+			this.board[target] === PIECES.EMPTY &&
+			[capturedPawnSquare - 1, capturedPawnSquare + 1].some(
+				(square) =>
+					this.board[square] === pawn &&
+					this.getPossibleSquares(square).some(([, to]) => to === target),
+			);
+		return `${board} ${color} ${castling} ${hasEnPassant ? enPassant : "-"}`;
+	}
+
+	private recordPosition(): void {
+		const key = this.positionKey();
+		this.repetitions.set(key, (this.repetitions.get(key) ?? 0) + 1);
+	}
+
+	isInCheck(color: Color = this.color, board = this.board): boolean {
+		const enemy = oppositeColor(color);
+		const king = color === COLORS.WHITE ? PIECES.whiteKing : PIECES.blackKing;
+		const square = board.indexOf(king);
+		return square !== -1 && this.isSquareAttacked(square, enemy, board);
 	}
 
 	generatePositionTree(_depth: number): void {}
@@ -332,27 +390,27 @@ class ChessPosition {
 	}
 
 	//* square and attacking color
-	isSquareAttacked(sq: number, color: number): boolean {
+	isSquareAttacked(sq: number, color: number, board = this.board): boolean {
 		if (color === COLORS.BOTH) throw Error("Color must be black or white");
 
 		//* pawn
 		if (color === COLORS.WHITE) {
 			if (
-				this.board[sq - 11] === PIECES.whitePawn ||
-				this.board[sq - 9] === PIECES.whitePawn
+				board[sq - 11] === PIECES.whitePawn ||
+				board[sq - 9] === PIECES.whitePawn
 			)
 				return true;
 		} else {
 			if (
-				this.board[sq + 11] === PIECES.blackPawn ||
-				this.board[sq + 9] === PIECES.blackPawn
+				board[sq + 11] === PIECES.blackPawn ||
+				board[sq + 9] === PIECES.blackPawn
 			)
 				return true;
 		}
 
 		//* knight
 		for (let i = 0; i < 8; i++) {
-			const piece = this.board[sq + KnightDirections[i]];
+			const piece = board[sq + KnightDirections[i]];
 			if (
 				piece !== SQUARES.OFFBOARD &&
 				PieceColor[piece] === color &&
@@ -365,14 +423,14 @@ class ChessPosition {
 		for (let i = 0; i < 4; i++) {
 			const dir = RookDirections[i];
 			let t_sq = sq + dir;
-			let piece = this.board[t_sq];
+			let piece = board[t_sq];
 			while (piece !== SQUARES.OFFBOARD) {
 				if (piece !== PIECES.EMPTY) {
 					if (PieceRookQueen[piece] && PieceColor[piece] === color) return true;
 					break;
 				}
 				t_sq += dir;
-				piece = this.board[t_sq];
+				piece = board[t_sq];
 			}
 		}
 
@@ -380,7 +438,7 @@ class ChessPosition {
 		for (let i = 0; i < 4; i++) {
 			const dir = BishopDirections[i];
 			let t_sq = sq + dir;
-			let piece = this.board[t_sq];
+			let piece = board[t_sq];
 			while (piece !== SQUARES.OFFBOARD) {
 				if (piece !== PIECES.EMPTY) {
 					if (PieceColor[piece] === color && PieceBishopQueen[piece])
@@ -388,13 +446,13 @@ class ChessPosition {
 					break;
 				}
 				t_sq += dir;
-				piece = this.board[t_sq];
+				piece = board[t_sq];
 			}
 		}
 
 		//* king
 		for (let i = 0; i < 8; i++) {
-			const piece = this.board[sq + KingDirections[i]];
+			const piece = board[sq + KingDirections[i]];
 			if (
 				piece !== SQUARES.OFFBOARD &&
 				PieceColor[piece] === color &&
@@ -406,8 +464,20 @@ class ChessPosition {
 		return false;
 	}
 
-	// movegen for 1 specific square
 	getPossibleSquares(sq: number): Move[] {
+		return this.legalMovesFrom(sq, this.color);
+	}
+
+	private legalMovesFrom(sq: number, color: Color): Move[] {
+		if (PieceColor[this.board[sq]] !== color) return [];
+		return this.pseudoLegalMovesFrom(sq).filter(
+			(move) =>
+				!PieceKing[this.board[move[1]]] &&
+				!this.isInCheck(color, this.boardAfter(move)),
+		);
+	}
+
+	private pseudoLegalMovesFrom(sq: number): Move[] {
 		const piece = this.board[sq];
 		const colorOfPiece = PieceColor[piece];
 		if (piece === SQUARES.OFFBOARD) throw Error("Square is offboard");
@@ -444,47 +514,22 @@ class ChessPosition {
 			const mult = PieceColor[piece] === COLORS.WHITE ? 1 : -1;
 			directions.forEach((dir, index) => {
 				if (conditions[index](mult * dir)) {
-					const move: Move = [sq, sq + mult * dir];
-					// promotion
-					if (
-						(PieceColor[this.board[sq]] === COLORS.WHITE &&
-							Square2FileRank(sq + mult * dir)[1] === RANKS._8) ||
-						(PieceColor[this.board[sq]] === COLORS.BLACK &&
-							Square2FileRank(sq + mult * dir)[1] === RANKS._1)
-					) {
-						//move.push();
-					}
-					squares.push(move);
+					squares.push([sq, sq + mult * dir]);
 				}
 			});
 
 			// En passant captures
-			if (this.enPassantSquare !== 0) {
-				const epFile = Square2FileRank(this.enPassantSquare)[0];
-				const pawnFile = Square2FileRank(sq)[0];
-				const pawnRank = Square2FileRank(sq)[1];
-
-				// Pawn must be on correct rank and adjacent file
-				const correctRank =
-					(colorOfPiece === COLORS.WHITE && pawnRank === RANKS._5) ||
-					(colorOfPiece === COLORS.BLACK && pawnRank === RANKS._4);
-				const adjacentFile = Math.abs(epFile - pawnFile) === 1;
-
-				if (correctRank && adjacentFile) {
-					// Can capture en passant
-					const captureSquare =
-						colorOfPiece === COLORS.WHITE
-							? this.enPassantSquare + 10 // pawn we're capturing is one rank behind
-							: this.enPassantSquare - 10; // pawn we're capturing is one rank ahead
-					if (
-						this.board[captureSquare] !== PIECES.EMPTY &&
-						PiecePawn[this.board[captureSquare]] &&
-						PieceColor[this.board[captureSquare]] ===
-							oppositeColor(colorOfPiece)
-					) {
-						squares.push([sq, this.enPassantSquare]);
-					}
-				}
+			const target = this.enPassantSquare;
+			const enemyPawn = mult === 1 ? PIECES.blackPawn : PIECES.whitePawn;
+			if (
+				colorOfPiece === this.color &&
+				target !== 0 &&
+				Square2FileRank(target)[1] === (mult === 1 ? RANKS._6 : RANKS._3) &&
+				(target === sq + mult * 9 || target === sq + mult * 11) &&
+				this.board[target] === PIECES.EMPTY &&
+				this.board[target - mult * 10] === enemyPawn
+			) {
+				squares.push([sq, target]);
 			}
 
 			return squares;
@@ -597,6 +642,8 @@ class ChessPosition {
 			).map((dir) => [sq, sq + dir]);
 
 			// Castling moves
+			if (sq !== (colorOfPiece === COLORS.WHITE ? SQUARES.E1 : SQUARES.E8))
+				return squares;
 			if (colorOfPiece === COLORS.WHITE) {
 				// Kingside castling (O-O)
 				if (

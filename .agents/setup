@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+node_version="$(node -p 'require("./package.json").volta.node')"
+npm_package="$(node -p 'require("./package.json").packageManager')"
+
+echo "Installing Nordic Chess dependencies (Node ${node_version}, ${npm_package})"
+time npm exec --yes --package="node@${node_version}" --package="$npm_package" -- npm ci
