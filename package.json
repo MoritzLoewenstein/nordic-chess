@@ -21,7 +21,7 @@
 	"license": "MIT",
 	"description": "",
 	"dependencies": {
-		"stockfish": "^17.1.0"
+		"stockfish": "^19.0.1"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.3.6",
