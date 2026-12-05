@@ -30,6 +30,11 @@ button:hover {
 	cursor: pointer;
 }
 
+button:disabled {
+	cursor: default;
+	opacity: 0.55;
+}
+
 button:hover,
 button.expanded,
 input:active,
@@ -42,9 +47,26 @@ input:focus {
 	text-align: center;
 }
 
+#promotion {
+	margin: auto;
+	padding: 1em;
+	border: 2px solid var(--accent-blue);
+	text-align: center;
+}
+
+#promotion-title {
+	margin-bottom: 0.75em;
+}
+
+#promotion::backdrop {
+	background-color: rgb(0 0 0 / 50%);
+}
+
 #info {
 	max-height: 0;
 	opacity: 0;
+	visibility: hidden;
+	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -56,6 +78,7 @@ input:focus {
 }
 
 #info.expanded {
+	visibility: visible;
 	opacity: 1;
 	max-height: 100vh;
 }
