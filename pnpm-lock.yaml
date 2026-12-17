@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       stockfish:
-        specifier: ^19.0.1
-        version: 19.0.1
+        specifier: ^19.0.2
+        version: 19.0.2
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.10
@@ -626,8 +626,8 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
-  stockfish@19.0.1:
-    resolution: {integrity: sha512-bTwsO4e9HAwPBKls1+szcfibmaWRNzTF20rQE/XPdB3LOSoT6XTZDr1zYwriwSRRFT5MkvqrglPmJrKEVXGnyQ==}
+  stockfish@19.0.2:
+    resolution: {integrity: sha512-07S8KS41u7LbhlI3cgdl//zeJtBk9/ul3Q2FId9gWXNRXCoNn3D+iURp8DxYDEZtXhrx8lk6MeZR/jg46/eKIA==}
     hasBin: true
 
   tinyglobby@0.2.17:
@@ -945,7 +945,7 @@ snapshots:
 
   source-map-js@1.3.0: {}
 
-  stockfish@19.0.1: {}
+  stockfish@19.0.2: {}
 
   tinyglobby@0.2.17:
     dependencies:
