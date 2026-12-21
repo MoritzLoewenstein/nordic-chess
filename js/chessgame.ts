@@ -45,8 +45,7 @@ type DrawReason =
 	| "fifty-move rule"
 	| "threefold repetition";
 type GameResult =
-	| { kind: "checkmate"; winner: Color }
-	| { kind: "draw"; reason: DrawReason };
+	{ kind: "checkmate"; winner: Color } | { kind: "draw"; reason: DrawReason };
 
 const rookHomes = [
 	[SQUARES.A1, PIECES.whiteRook, CASTLEBITS.WQCA],
